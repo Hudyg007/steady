@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Steady</title>
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#000000">
@@ -27,7 +27,8 @@
   --accent:#ff6b3d;
   --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
 }
-*{box-sizing:border-box}
+*{box-sizing:border-box;touch-action:manipulation}
+html{touch-action:manipulation}
 html,body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:17px;line-height:1.3;-webkit-text-size-adjust:100%;-webkit-font-smoothing:antialiased}
 body{padding:env(safe-area-inset-top) max(16px,env(safe-area-inset-right)) calc(92px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));overscroll-behavior-y:none;-webkit-user-select:none;user-select:none}
 input{-webkit-user-select:text;user-select:text}
@@ -676,6 +677,7 @@ document.addEventListener('change',function(e){
   if(e.target.id==='hGroup'){var n=$('#hGroupNew');n.style.display=e.target.value==='__new'?'block':'none';if(e.target.value==='__new')n.focus()}
 });
 document.addEventListener('input',function(e){if(e.target.id==='hEmoji'&&form&&form.kind==='habit'){form.emoji=firstEmoji(e.target.value);paintForm()}});
+document.addEventListener('gesturestart',function(e){e.preventDefault()});
 document.addEventListener('keydown',function(e){if(e.key==='Escape'&&$('#shade').classList.contains('on'))closeSheet()});
 window.addEventListener('hashchange',function(){var k=hashTab();if(k&&k!==curTab){curTab=k;renderAll()}});
 document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible'){if(sel>today())sel=today();renderAll()}});
