@@ -221,7 +221,7 @@ function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&am
 function dstr(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
 function parse(s){var p=s.split('-').map(Number);return new Date(p[0],p[1]-1,p[2])}
 function addDays(s,n){var d=parse(s);d.setDate(d.getDate()+n);return dstr(d)}
-function today(){return dstr(new Date())}
+function today(){var h=(typeof S==='object'&&S&&typeof S.dayEnd==='number')?S.dayEnd:4;return dstr(new Date(Date.now()-h*36e5))}
 function fmt(s){return parse(s).toLocaleDateString(undefined,{month:'short',day:'numeric'})}
 function uid(){return 'h'+Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
 function days(n){return n+(n===1?' day':' days')}
@@ -244,7 +244,7 @@ var STARTERS=[
   {emoji:'📱',name:'Screen time',type:'limit',target:180,unit:'min',group:'Mind',color:6}
 ];
 var CHEV='<svg class="chev" width="8" height="13" viewBox="0 0 8 13" aria-hidden="true"><path d="M1.5 1.5l5 5-5 5" fill="none" stroke="#5c5c62" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-function blank(){return {v:1,accent:0,groups:['Health','School','Mind'],habits:[],log:{},timer:null,updatedAt:0}}
+function blank(){return {v:1,dayEnd:4,accent:0,groups:['Health','School','Mind'],habits:[],log:{},timer:null,updatedAt:0}}
 function clean(o){
   var b=blank();if(!o||typeof o!=='object')return b;
   if(Array.isArray(o.groups))b.groups=o.groups;
@@ -252,6 +252,7 @@ function clean(o){
   if(o.log&&typeof o.log==='object')b.log=o.log;
   if(o.timer&&o.timer.hid)b.timer=o.timer;
   if(typeof o.accent==='number'&&ACCENTS[o.accent])b.accent=o.accent;
+  if(typeof o.dayEnd==='number'&&o.dayEnd>=0&&o.dayEnd<=8)b.dayEnd=o.dayEnd;
   b.updatedAt=Number(o.updatedAt)||0;return b;
 }
 var S=blank(),ready=false,dirty=false,sel=today(),form=null,heatSel=null,tick=null,justDone=null;
@@ -349,7 +350,7 @@ function openCloud(){
   }).catch(function(){return null});
 }
 function boot(){
-  var local=readLocal();if(local){S=clean(local);renderAll()}
+  var local=readLocal();if(local){S=clean(local);sel=lastDay=today();renderAll()}
   var went=false;
   function go(cloud){
     if(went){
@@ -358,7 +359,7 @@ function boot(){
       return;
     }
     went=true;
-    if(cloud&&(cloud.updatedAt||0)>=(S.updatedAt||0))S=clean(cloud);
+    if(cloud&&(cloud.updatedAt||0)>=(S.updatedAt||0)){S=clean(cloud);sel=lastDay=today()}
     ready=true;
     if(ref&&!cloud&&S.updatedAt){save();dirty=false}
     else setSync(ref?'':LOCAL_ONLY);
@@ -480,10 +481,13 @@ function themeSheet(){
   var s='<div class="bar"><span></span><strong>Settings</strong><button class="txt strong r" data-act="close">Done</button></div><div class="fld"><span class="lab">Colour</span><div class="themes">';
   ACCENTS.forEach(function(c,i){s+='<button data-act="accent" data-v="'+i+'" class="'+(S.accent===i?'on':'')+'" style="background:'+c+'" aria-label="Colour '+(i+1)+'" aria-pressed="'+(S.accent===i)+'"></button>'});
   s+='</div></div><div class="fld"><span class="lab">Your data lives on this phone only</span><div class="stack"><button class="second" data-act="backup">Save a backup file</button><button class="second" data-act="restore">Restore from a backup</button><input type="file" id="restoreFile" accept="application/json,.json" hidden></div><p class="err" id="bkMsg" style="color:var(--dim)"></p></div>';
+  var hrs=[[0,'Midnight'],[2,'2 am'],[3,'3 am'],[4,'4 am'],[5,'5 am'],[6,'6 am']],opt='';
+  hrs.forEach(function(o){opt+='<option value="'+o[0]+'"'+(S.dayEnd===o[0]?' selected':'')+'>'+o[1]+'</option>'});
+  s+='<div class="fld"><label for="dayEnd">My day ends at</label><select id="dayEnd">'+opt+'</select><button class="second" data-act="moveback">Move today\'s check-offs to yesterday</button><p class="err" id="dayMsg" style="color:var(--dim)">Anything you check off before this time counts for the day before.</p></div>';
   s+='<div class="fld"><span class="lab">App &middot; version '+VERSION+'</span><button class="second" data-act="refresh">Get the latest version</button><p class="err" id="upMsg" style="color:var(--dim)">Your habits stay saved when you update.</p></div>';
   openSheet(s);
 }
-var VERSION='6';
+var VERSION='7';
 function refreshApp(){
   var m=$('#upMsg');if(m)m.textContent=navigator.onLine===false?'You are offline. Connect and try again.':'Updating...';
   if(navigator.onLine===false)return;
@@ -491,6 +495,21 @@ function refreshApp(){
   try{if(window.caches)jobs.push(caches.keys().then(function(k){return Promise.all(k.map(function(c){return caches.delete(c)}))}))}catch(e){}
   try{if(navigator.serviceWorker)jobs.push(navigator.serviceWorker.getRegistration().then(function(r){return r&&r.update()}))}catch(e){}
   Promise.all(jobs).catch(function(){}).then(go);setTimeout(go,4000);
+}
+function moveTodayBack(){
+  var t=today(),y=addDays(t,-1),r=S.log[t],moved=0;
+  if(!r)return 0;
+  Object.keys(r).forEach(function(id){
+    var h=find(id),v=r[id];
+    if(!h||v==='s'||!sched(h,y)||isSkip(h,y))return;
+    var cur=amount(h,y);
+    if(h.type==='check'){if(!cur)setVal(h,y,1)}
+    else if(h.type==='limit'){if(cur)return;setVal(h,y,v)}
+    else setVal(h,y,cur+v);
+    delete r[id];moved++;
+  });
+  if(S.log[t]&&!Object.keys(S.log[t]).length)delete S.log[t];
+  return moved;
 }
 function backup(){
   try{
@@ -528,7 +547,7 @@ function renderAll(){
   document.querySelectorAll('.view').forEach(function(v){v.classList.toggle('on',v.id==='v-'+t)});
   document.querySelectorAll('nav.tabs button').forEach(function(a){a.classList.toggle('on',a.dataset.tab===t);if(a.dataset.tab===t)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
   $('#viewTitle').textContent=t==='today'&&sel!==today()?parse(sel).toLocaleDateString(undefined,{weekday:'long'}):TITLES[t];
-  $('#subLine').textContent=(t==='today'?parse(sel):new Date()).toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'});
+  $('#subLine').textContent=parse(t==='today'?sel:today()).toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'});
   if(t==='today')renderToday();else if(t==='stats')renderStats();else renderAwards();
 }
 
@@ -657,6 +676,12 @@ document.addEventListener('click',function(e){
   if(a==='dw'){var v=Number(el.dataset.v),i=form.days.indexOf(v);if(i<0)form.days.push(v);else form.days.splice(i,1);paintForm();return}
   if(a==='detail'){detailSheet(id);return}
   if(a==='theme'){themeSheet();return}
+  if(a==='moveback'){
+    if(!ready)return;
+    if(!form||!form.mv){form={kind:'theme',mv:true};el.textContent='Tap again to move them';return}
+    var mv=moveTodayBack();if(mv)save();renderAll();themeSheet();
+    $('#dayMsg').textContent=mv?'Moved '+mv+' to yesterday.':'Nothing to move. Today has no check-offs.';return;
+  }
   if(a==='backup'){backup();return}
   if(a==='refresh'){writeLocal();refreshApp();return}
   if(a==='restore'){$('#restoreFile').click();return}
@@ -695,6 +720,7 @@ document.addEventListener('click',function(e){
   }
 });
 document.addEventListener('change',function(e){
+  if(e.target.id==='dayEnd'){S.dayEnd=Number(e.target.value);if(ready)save();sel=lastDay=today();renderAll();themeSheet();return}
   if(e.target.id==='restoreFile'&&e.target.files[0]){restore(e.target.files[0]);return}
   if(e.target.id==='hGroup'){var n=$('#hGroupNew');n.style.display=e.target.value==='__new'?'block':'none';if(e.target.value==='__new')n.focus()}
 });
