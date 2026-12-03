@@ -483,7 +483,7 @@ function themeSheet(){
   s+='<div class="fld"><span class="lab">App &middot; version '+VERSION+'</span><button class="second" data-act="refresh">Get the latest version</button><p class="err" id="upMsg" style="color:var(--dim)">Your habits stay saved when you update.</p></div>';
   openSheet(s);
 }
-var VERSION='5';
+var VERSION='6';
 function refreshApp(){
   var m=$('#upMsg');if(m)m.textContent=navigator.onLine===false?'You are offline. Connect and try again.':'Updating...';
   if(navigator.onLine===false)return;
@@ -702,7 +702,16 @@ document.addEventListener('input',function(e){if(e.target.id==='hEmoji'&&form&&f
 document.addEventListener('gesturestart',function(e){e.preventDefault()});
 document.addEventListener('keydown',function(e){if(e.key==='Escape'&&$('#shade').classList.contains('on'))closeSheet()});
 window.addEventListener('hashchange',function(){var k=hashTab();if(k&&k!==curTab){curTab=k;renderAll()}});
-document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible'){if(sel>today())sel=today();renderAll()}});
+var lastDay=today();
+function dayCheck(force){
+  var t=today();
+  if(t!==lastDay){if(sel===lastDay||sel>t)sel=t;lastDay=t;heatSel=null;renderAll()}
+  else if(force)renderAll();
+}
+document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')dayCheck(true)});
+window.addEventListener('pageshow',function(){dayCheck(false)});
+window.addEventListener('focus',function(){dayCheck(false)});
+setInterval(function(){dayCheck(false)},30000);
 
 renderAll();
 boot();
