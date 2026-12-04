@@ -107,6 +107,7 @@ header.top h1{font-size:34px;line-height:1.1}
 .plain .row .body{padding:13px 14px 13px 16px;grid-template-columns:1fr auto}
 .plain .val{color:var(--dim);font-size:17px}
 .plain .val.strong{color:var(--ink);font-weight:600}
+.val .sub{font-size:13px;color:var(--dim);font-weight:400;margin-right:8px}
 .linkbtn{color:var(--ink);font-weight:600;font-size:15px}
 .mini{grid-column:1/-1;height:3px;border-radius:2px;background:var(--raise);overflow:hidden;margin-top:-2px}
 .mini i{display:block;height:100%;border-radius:2px;background:var(--c)}
@@ -311,6 +312,13 @@ function rate(h,n){
   }
   return sc?dn/sc:null;
 }
+function rateN(h,n){
+  var t=today(),sc=0;
+  for(var k=0;k<n;k++){var d=addDays(t,-k);if(!sched(h,d)||isSkip(h,d))continue;if(k===0&&!isDone(h,d))continue;sc++}
+  return sc;
+}
+function pctTxt(h){var rt=rate(h,30);return rt===null?'New':Math.round(rt*100)+'%'}
+function cntTxt(h){var n=rateN(h,30);return n&&n<30?'over '+days(n):''}
 function total(h){var n=0;Object.keys(S.log).forEach(function(d){if(isDone(h,d))n++});return n}
 function allDone(d){var r=dayRatio(d);return !!r&&r.done===r.total}
 function dayRatio(d){
@@ -424,13 +432,13 @@ function renderToday(){
 }
 function renderStats(){
   var t=today(),act=active(),h='';
-  var d7=0,s7=0,d30=0,s30=0,perfect=0;
-  for(var k=1;k<=30;k++){var r=dayRatio(addDays(t,-k));if(r){d30+=r.done;s30+=r.total;if(k<=7){d7+=r.done;s7+=r.total}}}
+  var d7=0,s7=0,d30=0,s30=0,n7=0,n30=0,perfect=0;
+  for(var k=1;k<=30;k++){var r=dayRatio(addDays(t,-k));if(r){d30+=r.done;s30+=r.total;n30++;if(k<=7){d7+=r.done;s7+=r.total;n7++}}}
   Object.keys(S.log).forEach(function(d){var q=dayRatio(d);if(q&&q.done===q.total)perfect++});
   var best=S.habits.reduce(function(m,x){return Math.max(m,streak(x))},0);
   function line(a,b){return '<div class="row"><div class="body"><span class="name">'+a+'</span><span class="val strong num">'+b+'</span></div></div>'}
   h+='<div class="sec"><span class="cap">Overview</span><div class="list plain">'+
-     line('Last 7 days',s7?Math.round(d7/s7*100)+'%':'No data')+line('Last 30 days',s30?Math.round(d30/s30*100)+'%':'No data')+
+     line('Last 7 days',s7?(n7<7?'<small class="sub">over '+days(n7)+'</small>':'')+Math.round(d7/s7*100)+'%':'No data')+line('Last 30 days',s30?(n30<30?'<small class="sub">over '+days(n30)+'</small>':'')+Math.round(d30/s30*100)+'%':'No data')+
      line('Longest current streak',days(best))+line('Perfect days',perfect)+'</div></div>';
   h+='<div class="sec"><span class="cap">This week</span><div class="list pad"><div class="bars">';
   for(k=6;k>=0;k--){var d=addDays(t,-k),rr=dayRatio(d),p=rr?rr.done/rr.total:0;
@@ -451,7 +459,7 @@ function renderStats(){
   else{
     h+='<div class="list plain">';
     act.forEach(function(x){var rt=rate(x,30);
-      h+='<div class="row" style="--c:'+col(x)+'"><button class="body" data-act="detail" data-id="'+x.id+'"><span class="name">'+emo(x)+esc(x.name)+'</span><span class="val num" style="display:flex;align-items:center;gap:10px">'+(rt===null?'New':Math.round(rt*100)+'%')+CHEV+'</span><span class="mini"><i style="width:'+(rt===null?0:Math.round(rt*100))+'%"></i></span></button></div>'});
+      h+='<div class="row" style="--c:'+col(x)+'"><button class="body" data-act="detail" data-id="'+x.id+'"><span class="name">'+emo(x)+esc(x.name)+'</span><span class="val num" style="display:flex;align-items:center;gap:10px">'+(cntTxt(x)?'<small class="sub">'+cntTxt(x)+'</small>':'')+pctTxt(x)+CHEV+'</span><span class="mini"><i style="width:'+(rt===null?0:Math.round(rt*100))+'%"></i></span></button></div>'});
     h+='</div>';
   }
   h+='</div>';
@@ -508,7 +516,7 @@ function themeSheet(){
   s+='<div class="fld"><span class="lab">App &middot; version '+VERSION+'</span><button class="second" data-act="refresh">Get the latest version</button><p class="err" id="upMsg" style="color:var(--dim)">Your habits stay saved when you update.</p></div>';
   openSheet(s);
 }
-var VERSION='9';
+var VERSION='10';
 function refreshApp(){
   var m=$('#upMsg');if(m)m.textContent=navigator.onLine===false?'You are offline. Connect and try again.':'Updating...';
   if(navigator.onLine===false)return;
@@ -605,7 +613,7 @@ function detailSheet(id){
     s+='<button class="second" data-act="skip">'+(isSkip(x,d)?'Undo skip':'Skip this day')+'</button></div>';
   }
   var rt=rate(x,30);
-  s+='<div class="trio" style="--c:'+col(x)+'"><div><span>Streak</span><b class="num">'+streak(x)+'</b></div><div><span>Best</span><b class="num">'+bestStreak(x)+'</b></div><div><span>30 days</span><b class="num">'+(rt===null?'New':Math.round(rt*100)+'%')+'</b></div></div>';
+  s+='<div class="trio" style="--c:'+col(x)+'"><div><span>Streak</span><b class="num">'+streak(x)+'</b></div><div><span>Best</span><b class="num">'+bestStreak(x)+'</b></div><div><span>30 days</span><b class="num">'+pctTxt(x)+'</b>'+(cntTxt(x)?'<span class="num">'+cntTxt(x)+'</span>':'')+'</div></div>';
   var now=parse(t),first=new Date(now.getFullYear(),now.getMonth(),1),n=new Date(now.getFullYear(),now.getMonth()+1,0).getDate();
   s+='<div class="stack" style="--c:'+col(x)+'"><div class="calcap">'+now.toLocaleDateString(undefined,{month:'long',year:'numeric'})+'</div><div class="cal">';
   DOW.forEach(function(l){s+='<span class="h">'+l+'</span>'});
@@ -636,6 +644,7 @@ function habitSheet(id){
   S.groups.forEach(function(g){s+='<option'+(x&&x.group===g?' selected':'')+'>'+esc(g)+'</option>'});
   s+='<option value="__new">New group&hellip;</option></select><input id="hGroupNew" maxlength="16" placeholder="Name the group" autocomplete="off" style="display:none"></div>'+
     '<div class="fld"><span class="lab">Days</span><div class="days" id="hDays"></div></div>'+
+    '<div class="fld"><label for="hStart">Started on</label><input id="hStart" type="date" max="'+today()+'" value="'+(x?x.created:today())+'"><p class="err" style="color:var(--dim)">Days from here on that you didn&rsquo;t check off count as missed.</p></div>'+
     '<div class="fld"><span class="lab">Colour</span><div class="sw" id="hCol"></div></div>'+
     '<p class="err" id="hErr"></p>'+(x?'<button class="txt warn" data-act="delHabit" style="text-align:center">Remove habit</button>':'')+'</div>';
   openSheet(s);paintForm();
@@ -671,10 +680,12 @@ function saveHabit(){
     if(ex)group=ex;else S.groups.push(group);
   }
   form.days.sort();
+  var st=$('#hStart').value,t0=today();
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(st)||st>t0)st=null;
   var x=form.id?find(form.id):null;
   var emj=firstEmoji($('#hEmoji').value);
-  if(x){x.name=name;x.emoji=emj;x.type=form.type;x.target=target;x.unit=unit;x.group=group;x.color=form.color;x.days=form.days}
-  else S.habits.push({id:uid(),name:name,emoji:emj,type:form.type,target:target,unit:unit,group:group,color:form.color,days:form.days,created:today()});
+  if(x){x.name=name;x.emoji=emj;x.type=form.type;x.target=target;x.unit=unit;x.group=group;x.color=form.color;x.days=form.days;if(st)x.created=st}
+  else S.habits.push({id:uid(),name:name,emoji:emj,type:form.type,target:target,unit:unit,group:group,color:form.color,days:form.days,created:st||t0});
   closeSheet();save();renderAll();
 }
 function stopTimer(){
