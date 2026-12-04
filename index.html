@@ -100,6 +100,7 @@ header.top h1{font-size:34px;line-height:1.1}
 .spark i{width:4px;height:14px;border-radius:2px;background:var(--raise);display:block}
 .spark i.d{background:var(--c)}
 .spark i.n{height:4px}
+.spark i.x{background:var(--warn);opacity:.7}
 .chev{flex:none}
 
 .plain .row{grid-template-columns:1fr}
@@ -176,6 +177,13 @@ nav.tabs button.on{color:var(--accent)}
 .cal span.s{box-shadow:inset 0 0 0 1.5px var(--ring);color:var(--dim)}
 .cal span.t{box-shadow:inset 0 0 0 1.5px var(--ink);color:var(--ink)}
 .cal span.d.t{box-shadow:none}
+.cal span.f{background:var(--warn);color:#000;font-weight:600}
+.cal span.f.t{box-shadow:none}
+.cal span[data-act]{cursor:pointer}
+.cal span.on{outline:2px solid var(--ink);outline-offset:1px}
+.row.fail .name{color:var(--dim)}
+button.second.bad{color:var(--warn)}
+.failnote{font-size:15px;color:var(--warn);text-align:center;margin:2px 0}
 
 .form{display:flex;flex-direction:column;gap:20px}
 .fld{display:flex;flex-direction:column;gap:7px}
@@ -266,25 +274,28 @@ function active(){return S.habits.filter(function(h){return !h.ended})}
 function tgt(h){return h.type==='check'?1:Math.max(1,Number(h.target)||1)}
 function val(h,d){var r=S.log[d];return r?r[h.id]:undefined}
 function isSkip(h,d){return val(h,d)==='s'}
+function isFail(h,d){return val(h,d)==='f'}
 function amount(h,d){var v=val(h,d);return typeof v==='number'?v:0}
 function isDone(h,d){if(h.type==='limit'){var v=val(h,d);return typeof v==='number'&&v<=tgt(h)}return amount(h,d)>=tgt(h)}
 function isOver(h,d){return h.type==='limit'&&amount(h,d)>tgt(h)}
 function fmtMin(m){m=Math.round(m);var hh=Math.floor(m/60),mm=m%60;return hh?hh+'h '+String(mm).padStart(2,'0')+'m':mm+'m'}
 function setVal(h,d,v){
   var r=S.log[d]||(S.log[d]={});
-  if(v==='s')r[h.id]='s';else if(v>0)r[h.id]=Math.round(v);else delete r[h.id];
+  if(v==='s'||v==='f')r[h.id]=v;else if(v>0)r[h.id]=Math.round(v);else delete r[h.id];
   if(!Object.keys(r).length)delete S.log[d];
 }
 function col(h){return COLORS[h.color]||COLORS[0]}
 function unitOf(h){return h.type==='time'||h.type==='limit'?'min':(h.unit||'')}
 function progressText(h,d){
   if(isSkip(h,d))return 'Skipped';
+  if(isFail(h,d))return 'Failed';
   if(h.type==='check')return '';
   if(h.type==='limit'){var a=amount(h,d),t=tgt(h);return !a?'Not logged yet, limit '+fmtMin(t):a>t?fmtMin(a)+', over by '+fmtMin(a-t):fmtMin(a)+' of '+fmtMin(t)+' limit'}
   return amount(h,d)+' of '+tgt(h)+(unitOf(h)?' '+unitOf(h):'');
 }
 function streak(h){
   var d=today(),n=0,g=0;
+  if(sched(h,d)&&isFail(h,d))return 0;
   if(!(sched(h,d)&&isDone(h,d)))d=addDays(d,-1);
   while(d>=h.created&&g<1200){
     if(sched(h,d)&&!isSkip(h,d)){if(isDone(h,d))n++;else break}
@@ -297,7 +308,7 @@ function bestStreak(h){
   while(d<=t&&g<1500){
     if(sched(h,d)&&!isSkip(h,d)){
       if(isDone(h,d)){run++;if(run>best)best=run}
-      else if(d<t)run=0;
+      else if(d<t||isFail(h,d))run=0;
     }
     d=addDays(d,1);g++;
   }
@@ -307,14 +318,14 @@ function rate(h,n){
   var t=today(),sc=0,dn=0;
   for(var k=0;k<n;k++){
     var d=addDays(t,-k);if(!sched(h,d)||isSkip(h,d))continue;
-    var done=isDone(h,d);if(k===0&&!done)continue;
+    var done=isDone(h,d);if(k===0&&!done&&!isFail(h,d))continue;
     sc++;if(done)dn++;
   }
   return sc?dn/sc:null;
 }
 function rateN(h,n){
   var t=today(),sc=0;
-  for(var k=0;k<n;k++){var d=addDays(t,-k);if(!sched(h,d)||isSkip(h,d))continue;if(k===0&&!isDone(h,d))continue;sc++}
+  for(var k=0;k<n;k++){var d=addDays(t,-k);if(!sched(h,d)||isSkip(h,d))continue;if(k===0&&!isDone(h,d)&&!isFail(h,d))continue;sc++}
   return sc;
 }
 function pctTxt(h){var rt=rate(h,30);return rt===null?'New':Math.round(rt*100)+'%'}
@@ -324,7 +335,7 @@ function allDone(d){var r=dayRatio(d);return !!r&&r.done===r.total}
 function dayRatio(d){
   var hs=S.habits.filter(function(h){return sched(h,d)&&!isSkip(h,d)});
   if(!hs.length)return null;
-  return {done:hs.filter(function(h){return isDone(h,d)}).length,total:hs.length};
+  return {done:hs.filter(function(h){return isDone(h,d)}).length,failed:hs.filter(function(h){return isFail(h,d)}).length,total:hs.length};
 }
 
 /* ---------- storage ---------- */
@@ -384,6 +395,7 @@ function ring(p,c,done,sz,glyph){
   var s='<svg width="'+sz+'" height="'+sz+'" viewBox="0 0 '+sz+' '+sz+'" aria-hidden="true"><circle cx="'+m+'" cy="'+m+'" r="'+r+'" fill="'+(done?c:'none')+'" stroke="'+(done?c:'var(--ring)')+'" stroke-width="'+w+'"/>';
   if(!done&&p>0)s+='<circle cx="'+m+'" cy="'+m+'" r="'+r+'" fill="none" stroke="'+c+'" stroke-width="'+w+'" stroke-linecap="round" stroke-dasharray="'+(C*p).toFixed(1)+' '+C.toFixed(1)+'" transform="rotate(-90 '+m+' '+m+')"/>';
   if(done)s+='<path transform="translate('+(m-15)+' '+(m-15)+')" d="M9.5 15.5l3.7 3.7 7.2-8" fill="none" stroke="#000" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>';
+  else if(glyph==='x')s+='<path d="M'+(m-4)+' '+(m-4)+'l8 8M'+(m+4)+' '+(m-4)+'l-8 8" stroke="var(--warn)" stroke-width="2.2" stroke-linecap="round"/>';
   else if(glyph==='plus')s+='<path d="M'+(m-4)+' '+m+'h8M'+m+' '+(m-4)+'v8" stroke="var(--dim)" stroke-width="2" stroke-linecap="round"/>';
   else if(glyph==='play')s+='<path d="M'+(m-3)+' '+(m-4.5)+'v9l7.5-4.5z" fill="var(--dim)"/>';
   return s+'</svg>';
@@ -397,9 +409,9 @@ function renderToday(){
   h+='</div>';
   var hs=S.habits.filter(function(x){return sched(x,sel)}),r2=dayRatio(sel),act=active();
   if(act.length&&r2){
-    var left=r2.total-r2.done,pc=r2.done/r2.total,C=2*Math.PI*25;
-    h+='<div class="sum"><svg width="60" height="60" viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="25" fill="'+(left===0?'var(--accent)':'none')+'" stroke="'+(left===0?'var(--accent)':'var(--raise)')+'" stroke-width="6"/>'+(left===0?'<path d="M20 31l7 7 13.5-15" fill="none" stroke="#000" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>':'<circle cx="30" cy="30" r="25" fill="none" stroke="var(--accent)" stroke-width="6" stroke-linecap="round" stroke-dasharray="'+(C*pc).toFixed(1)+' '+C.toFixed(1)+'" transform="rotate(-90 30 30)"/>')+'</svg>'+
-       '<div><div class="big num">'+r2.done+'<small>/'+r2.total+'</small><em>done</em></div><div class="note">'+(left===0?'Perfect day':left+' left'+(sel===t?' today':''))+'</div></div></div>';
+    var left=r2.total-r2.done-r2.failed,perf=r2.done===r2.total,pc=r2.done/r2.total,C=2*Math.PI*25;
+    h+='<div class="sum"><svg width="60" height="60" viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="25" fill="'+(perf?'var(--accent)':'none')+'" stroke="'+(perf?'var(--accent)':'var(--raise)')+'" stroke-width="6"/>'+(perf?'<path d="M20 31l7 7 13.5-15" fill="none" stroke="#000" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>':'<circle cx="30" cy="30" r="25" fill="none" stroke="var(--accent)" stroke-width="6" stroke-linecap="round" stroke-dasharray="'+(C*pc).toFixed(1)+' '+C.toFixed(1)+'" transform="rotate(-90 30 30)"/>')+'</svg>'+
+       '<div><div class="big num">'+r2.done+'<small>/'+r2.total+'</small><em>done</em></div><div class="note">'+(left===0?(r2.failed?r2.failed+' failed':'Perfect day'):left+' left'+(sel===t?' today':'')+(r2.failed?' &middot; '+r2.failed+' failed':''))+'</div></div></div>';
   }
   if(!act.length){
     h+='<div class="sec"><span class="cap">Suggestions to start with</span><div class="list plain">';
@@ -415,13 +427,13 @@ function renderToday(){
     groups.forEach(function(g){
       h+='<div class="sec"><span class="cap">'+esc(g)+'</span><div class="list">';
       hs.filter(function(x){return x.group===g}).forEach(function(x){
-        var done=isDone(x,sel),sk=isSkip(x,sel),st=streak(x),pt=progressText(x,sel),run=S.timer&&S.timer.hid===x.id;
+        var done=isDone(x,sel),sk=isSkip(x,sel),fl=isFail(x,sel),st=streak(x),pt=progressText(x,sel),run=S.timer&&S.timer.hid===x.id;
         var p=sk?0:Math.min(1,amount(x,sel)/tgt(x)),sp='';
-        for(var j=6;j>=0;j--){var dd=addDays(t,-j);sp+='<i class="'+(!sched(x,dd)||isSkip(x,dd)?'n':isDone(x,dd)?'d':'')+'"></i>'}
+        for(var j=6;j>=0;j--){var dd=addDays(t,-j);sp+='<i class="'+(!sched(x,dd)||isSkip(x,dd)?'n':isFail(x,dd)?'x':isDone(x,dd)?'d':'')+'"></i>'}
         var bits=[];if(pt)bits.push(esc(pt));if(run)bits.push('<span class="live">Timer running</span>');if(st>1)bits.push('<span class="fire"><svg width="11" height="12" viewBox="0 0 11 12" aria-hidden="true"><path d="M5.6.3c.4 2.6 3.6 3.9 3.6 7.2a3.7 3.7 0 0 1-7.4 0c0-1.6.9-2.5 1.3-3.8.9.6 1.4 1 1.6 1.9C5.4 4 5.2 2 5.6.3z" fill="currentColor"/></svg>'+st+' days</span>');
-        var over=isOver(x,sel),qa=x.type==='check'?(done?'Mark not done':'Mark done'):x.type==='count'?'Add one':x.type==='limit'?'Log time':'Open timer';
-        h+='<div class="row'+(done?' done':'')+(sk?' skip':'')+'" style="--c:'+col(x)+';--p:'+Math.round(p*100)+'%">'+
-           '<button class="ctl'+(justDone===x.id?' pop':'')+'" data-act="tap" data-id="'+x.id+'" aria-label="'+qa+': '+esc(x.name)+'">'+ring(p,over?'var(--warn)':col(x),done,30,done||sk||over?'':x.type==='count'||x.type==='limit'?'plus':x.type==='time'?'play':'')+'</button>'+
+        var over=isOver(x,sel),qa=fl?'Failed, open':x.type==='check'?(done?'Mark not done':'Mark done'):x.type==='count'?'Add one':x.type==='limit'?'Log time':'Open timer';
+        h+='<div class="row'+(done?' done':'')+(sk?' skip':'')+(fl?' fail':'')+'" style="--c:'+col(x)+';--p:'+Math.round(p*100)+'%">'+
+           '<button class="ctl'+(justDone===x.id?' pop':'')+'" data-act="tap" data-id="'+x.id+'" aria-label="'+qa+': '+esc(x.name)+'">'+ring(p,over||fl?'var(--warn)':col(x),done,30,fl?'x':done||sk||over?'':x.type==='count'||x.type==='limit'?'plus':x.type==='time'?'play':'')+'</button>'+
            '<button class="body" data-act="detail" data-id="'+x.id+'"><span><span class="name">'+emo(x)+esc(x.name)+'</span>'+(bits.length?'<span class="secd num">'+bits.join(' &middot; ')+'</span>':'')+'</span><span class="spark">'+sp+'</span>'+CHEV+'</button></div>';
       });
       h+='</div></div>';
@@ -488,7 +500,7 @@ function updateBadge(){
   if(!navigator.setAppBadge)return;
   try{
     if(!S.badge){navigator.clearAppBadge().catch(function(){});return}
-    var r=dayRatio(today()),left=r?r.total-r.done:0;
+    var r=dayRatio(today()),left=r?r.total-r.done-r.failed:0;
     (left>0?navigator.setAppBadge(left):navigator.clearAppBadge()).catch(function(){});
   }catch(e){}
 }
@@ -516,7 +528,7 @@ function themeSheet(){
   s+='<div class="fld"><span class="lab">App &middot; version '+VERSION+'</span><button class="second" data-act="refresh">Get the latest version</button><p class="err" id="upMsg" style="color:var(--dim)">Your habits stay saved when you update.</p></div>';
   openSheet(s);
 }
-var VERSION='10';
+var VERSION='11';
 function refreshApp(){
   var m=$('#upMsg');if(m)m.textContent=navigator.onLine===false?'You are offline. Connect and try again.':'Updating...';
   if(navigator.onLine===false)return;
@@ -533,6 +545,7 @@ function moveTodayBack(){
     if(!h||v==='s')return;
     if(h.created>y)h.created=y;
     if(!sched(h,y)||isSkip(h,y))return;
+    if(v==='f'){if(val(h,y)!==undefined)return;setVal(h,y,'f');delete r[id];moved++;return}
     var cur=amount(h,y);
     if(h.type==='check'){if(!cur)setVal(h,y,1)}
     else if(h.type==='limit'){if(cur)return;setVal(h,y,v)}
@@ -587,13 +600,15 @@ function renderAll(){
 function openSheet(html){$('#sheet').innerHTML='<div class="grab"></div>'+html;$('#shade').classList.add('on')}
 function closeSheet(){clearInterval(tick);tick=null;$('#shade').classList.remove('on');$('#sheet').innerHTML='';form=null}
 function clockText(){var s=Math.max(0,Math.floor((Date.now()-S.timer.start)/1000));return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')}
-function detailSheet(id){
+function detailSheet(id,day){
   var x=find(id);if(!x)return;
-  var d=sched(x,sel)?sel:today(),t=today();
+  var t=today(),d=day&&sched(x,day)&&day<=t?day:sched(x,sel)?sel:t;
   form={kind:'detail',id:id,d:d};
   var s='<div class="bar"><span></span><span></span><button class="txt strong r" data-act="close">Done</button></div>'+
         '<div style="--c:'+col(x)+'"><div class="title">'+(x.emoji?emo(x,'bigemo'):'<i></i>')+'<h2>'+esc(x.name)+'</h2></div><div class="under">'+esc(x.group)+' &middot; '+(d===t?'Today':fmt(d))+'</div></div>';
-  if(!x.ended&&sched(x,d)){
+  if(!x.ended&&sched(x,d)&&isFail(x,d)){
+    s+='<div class="stack" style="--c:'+col(x)+'"><p class="failnote">Marked as failed. It counts against your stats and breaks the streak.</p><button class="second" data-act="fail">Undo failed</button></div>';
+  }else if(!x.ended&&sched(x,d)){
     s+='<div class="stack" style="--c:'+col(x)+'">';
     if(x.type==='check'){
       s+='<button class="'+(isDone(x,d)?'second':'primary')+'" data-act="check">'+(isDone(x,d)?'Mark as not done':'Mark as done')+'</button>';
@@ -610,7 +625,7 @@ function detailSheet(id){
         s+=(run?'<div class="clock num" id="clock">'+clockText()+'</div>':'')+'<button class="'+(run?'second':'primary')+'" data-act="'+(run?'tstop':'tstart')+'">'+(run?'Stop and add the time':'Start timer')+'</button>';
       }
     }
-    s+='<button class="second" data-act="skip">'+(isSkip(x,d)?'Undo skip':'Skip this day')+'</button></div>';
+    s+='<button class="second" data-act="skip">'+(isSkip(x,d)?'Undo skip':'Skip this day')+'</button>'+(isSkip(x,d)?'':'<button class="second bad" data-act="fail">Mark as failed</button>')+'</div>';
   }
   var rt=rate(x,30);
   s+='<div class="trio" style="--c:'+col(x)+'"><div><span>Streak</span><b class="num">'+streak(x)+'</b></div><div><span>Best</span><b class="num">'+bestStreak(x)+'</b></div><div><span>30 days</span><b class="num">'+pctTxt(x)+'</b>'+(cntTxt(x)?'<span class="num">'+cntTxt(x)+'</span>':'')+'</div></div>';
@@ -620,11 +635,12 @@ function detailSheet(id){
   for(var i=0;i<first.getDay();i++)s+='<span></span>';
   for(i=1;i<=n;i++){
     var dd=dstr(new Date(now.getFullYear(),now.getMonth(),i)),c='';
-    if(sched(x,dd)&&dd<=t){if(isSkip(x,dd))c='s';else if(isDone(x,dd))c='d';else c='m'}
-    if(dd===t)c+=' t';
-    s+='<span class="'+c+' num">'+i+'</span>';
+    var tap=sched(x,dd)&&dd<=t&&!x.ended;
+    if(sched(x,dd)&&dd<=t){if(isSkip(x,dd))c='s';else if(isFail(x,dd))c='f';else if(isDone(x,dd))c='d';else c='m'}
+    if(dd===t)c+=' t';if(dd===d)c+=' on';
+    s+='<span class="'+c+' num"'+(tap?' data-act="calday" data-d="'+dd+'" role="button" aria-label="'+fmt(dd)+'"':'')+'>'+i+'</span>';
   }
-  s+='</div></div>';
+  s+='</div><p class="hint" style="margin:0">Tap a day to change it.</p></div>';
   if(!x.ended)s+='<button class="second" data-act="edit" data-id="'+x.id+'">Edit habit</button>';
   openSheet(s);
   clearInterval(tick);tick=null;
@@ -735,7 +751,7 @@ document.addEventListener('click',function(e){
   }
   if(a==='tap'){
     var x=find(id);if(!x)return;
-    if(isSkip(x,sel)||x.type==='time'||x.type==='limit'){detailSheet(id);return}
+    if(isSkip(x,sel)||isFail(x,sel)||x.type==='time'||x.type==='limit'){detailSheet(id);return}
     var was=isDone(x,sel),wasAll=allDone(sel);
     setVal(x,sel,x.type==='check'?(was?0:1):amount(x,sel)+1);
     if(!was&&isDone(x,sel))justDone=x.id;
@@ -744,15 +760,17 @@ document.addEventListener('click',function(e){
   }
   if(form&&form.kind==='detail'){
     var y=find(form.id),d=form.d;if(!y)return;var wasAll2=allDone(d);
+    if(a==='calday'){detailSheet(y.id,el.dataset.d);return}
     if(a==='check')setVal(y,d,isDone(y,d)?0:1);
     else if(a==='bump')setVal(y,d,Math.max(0,amount(y,d)+Number(el.dataset.n)));
     else if(a==='setlimit'){var mins=Math.round((Number($('#dH').value)||0)*60+(Number($('#dM').value)||0));if(!(mins>=0&&mins<=1440)){$('#dMsg').textContent='Enter a time between 0 and 24 hours.';return}setVal(y,d,mins)}
     else if(a==='skip')setVal(y,d,isSkip(y,d)?0:'s');
+    else if(a==='fail'){if(isFail(y,d))setVal(y,d,0);else{if(S.timer&&S.timer.hid===y.id)S.timer=null;setVal(y,d,'f')}}
     else if(a==='tstart'){if(S.timer)stopTimer();S.timer={hid:y.id,start:Date.now()}}
     else if(a==='tstop')stopTimer();
     else return;
     if(!wasAll2&&allDone(d))confetti();
-    save();renderAll();detailSheet(y.id);
+    save();renderAll();detailSheet(y.id,d);
   }
 });
 document.addEventListener('change',function(e){
