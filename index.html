@@ -253,6 +253,7 @@ function clean(o){
   if(o.timer&&o.timer.hid)b.timer=o.timer;
   if(typeof o.accent==='number'&&ACCENTS[o.accent])b.accent=o.accent;
   if(typeof o.dayEnd==='number'&&o.dayEnd>=0&&o.dayEnd<=8)b.dayEnd=o.dayEnd;
+  if(o.badge===true)b.badge=true;
   b.updatedAt=Number(o.updatedAt)||0;return b;
 }
 var S=blank(),ready=false,dirty=false,sel=today(),form=null,heatSel=null,tick=null,justDone=null;
@@ -475,6 +476,25 @@ var TITLES={today:'Today',stats:'Stats',awards:'Awards'};
 var curTab=null;
 function hashTab(){var k=location.hash.replace('#','');return TITLES[k]?k:null}
 function tab(){if(!curTab)curTab=hashTab()||'today';return curTab}
+function updateBadge(){
+  if(!navigator.setAppBadge)return;
+  try{
+    if(!S.badge){navigator.clearAppBadge().catch(function(){});return}
+    var r=dayRatio(today()),left=r?r.total-r.done:0;
+    (left>0?navigator.setAppBadge(left):navigator.clearAppBadge()).catch(function(){});
+  }catch(e){}
+}
+function toggleBadge(){
+  var m=$('#bdMsg');
+  if(S.badge){S.badge=false;save();updateBadge();themeSheet();return}
+  if(!navigator.setAppBadge||!window.Notification){m.textContent='This only works when you open Steady from its Home Screen icon.';return}
+  var answered=false,done=function(p){
+    if(answered)return;answered=true;
+    if(p==='granted'){S.badge=true;save();updateBadge();themeSheet();$('#bdMsg').textContent='On. The icon shows how many habits are left today.'}
+    else m.textContent='Notifications are off for Steady. Allow them in iPhone Settings > Notifications > Steady, then try again.';
+  };
+  try{var pr=Notification.requestPermission(done);if(pr&&pr.then)pr.then(done,function(){done('denied')})}catch(e){done('denied')}
+}
 function applyAccent(){document.documentElement.style.setProperty('--accent',ACCENTS[S.accent]||ACCENTS[0])}
 function themeSheet(){
   form={kind:'theme'};
@@ -484,10 +504,11 @@ function themeSheet(){
   var hrs=[[0,'Midnight'],[2,'2 am'],[3,'3 am'],[4,'4 am'],[5,'5 am'],[6,'6 am']],opt='';
   hrs.forEach(function(o){opt+='<option value="'+o[0]+'"'+(S.dayEnd===o[0]?' selected':'')+'>'+o[1]+'</option>'});
   s+='<div class="fld"><label for="dayEnd">My day ends at</label><select id="dayEnd">'+opt+'</select><button class="second" data-act="moveback">Move today\'s check-offs to yesterday</button><p class="err" id="dayMsg" style="color:var(--dim)">Anything you check off before this time counts for the day before.</p></div>';
+  s+='<div class="fld"><span class="lab">App icon</span><button class="second" data-act="badge">'+(S.badge?'Turn off the number on the icon':'Show habits left on the app icon')+'</button><p class="err" id="bdMsg" style="color:var(--dim)">'+(S.badge?'The icon shows how many habits are left today.':'Your iPhone will ask to allow notifications. Steady only uses that for the number on its icon.')+'</p></div>';
   s+='<div class="fld"><span class="lab">App &middot; version '+VERSION+'</span><button class="second" data-act="refresh">Get the latest version</button><p class="err" id="upMsg" style="color:var(--dim)">Your habits stay saved when you update.</p></div>';
   openSheet(s);
 }
-var VERSION='8';
+var VERSION='9';
 function refreshApp(){
   var m=$('#upMsg');if(m)m.textContent=navigator.onLine===false?'You are offline. Connect and try again.':'Updating...';
   if(navigator.onLine===false)return;
@@ -551,6 +572,7 @@ function renderAll(){
   $('#viewTitle').textContent=t==='today'&&sel!==today()?parse(sel).toLocaleDateString(undefined,{weekday:'long'}):TITLES[t];
   $('#subLine').textContent=parse(t==='today'?sel:today()).toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'});
   if(t==='today')renderToday();else if(t==='stats')renderStats();else renderAwards();
+  updateBadge();
 }
 
 /* ---------- sheets ---------- */
@@ -684,6 +706,7 @@ document.addEventListener('click',function(e){
     var had=S.log[today()]?Object.keys(S.log[today()]).length:0,mv=moveTodayBack();if(mv)save();renderAll();themeSheet();
     $('#dayMsg').textContent=mv?'Moved '+mv+' to yesterday.':had?'Could not move them. Those habits are not scheduled for yesterday.':'Nothing is logged for '+fmt(today())+'.';return;
   }
+  if(a==='badge'){if(ready)toggleBadge();return}
   if(a==='backup'){backup();return}
   if(a==='refresh'){writeLocal();refreshApp();return}
   if(a==='restore'){$('#restoreFile').click();return}
