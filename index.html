@@ -132,16 +132,21 @@ header.top h1{font-size:34px;line-height:1.1}
 .heat button[data-l="f"]{visibility:hidden}
 .heat button.sel{outline:2px solid var(--ink);outline-offset:1px}
 .heatnote{font-size:13px;color:var(--dim);margin:12px 0 0}
-.hgrid{padding:14px 16px 16px;border-top:1px solid var(--hair)}
-.hgrid:first-child{border-top:0}
-.hgrid .hn{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:0 0 10px;font-size:15px;font-weight:600}
-.hgrid .hn small{font-size:13px;color:var(--dim);font-weight:400;text-align:right}
-.hgrid .heat{grid-auto-columns:minmax(8px,1fr);gap:2px;min-width:0}
-.hgrid .heat button{border-radius:2px}
-.hgrid .heat button[data-l="1"]{background:color-mix(in srgb,var(--c) 25%,var(--raise))}
-.hgrid .heat button[data-l="2"]{background:color-mix(in srgb,var(--c) 50%,var(--raise))}
-.hgrid .heat button[data-l="3"]{background:color-mix(in srgb,var(--c) 75%,var(--raise))}
-.hgrid .heat button[data-l="4"]{background:var(--c)}
+.hwrap{overflow-x:auto;-webkit-overflow-scrolling:touch;padding:14px 0 4px}
+.hrows{display:grid;grid-template-columns:auto 1fr;gap:5px 8px;align-items:center;width:max-content;padding-right:16px}
+.hrows .hl{position:sticky;left:0;background:var(--group);box-sizing:border-box;padding:0 4px 0 16px;font-size:14px;width:44px;height:14px;display:flex;align-items:center;justify-content:center;z-index:1}
+.hrows .hl i{width:10px;height:10px;border-radius:50%;background:var(--c)}
+.hrows .hm{display:grid;grid-auto-flow:column;grid-auto-columns:9px;gap:2px;font-size:11px;color:var(--dim);height:14px}
+.hrows .hm span{white-space:nowrap;overflow:visible}
+.hline{display:grid;grid-auto-flow:column;grid-auto-columns:9px;gap:2px}
+.hline button{width:9px;height:9px;border-radius:2px;background:var(--raise)}
+.hline button[data-l="1"]{background:color-mix(in srgb,var(--c) 25%,var(--raise))}
+.hline button[data-l="2"]{background:color-mix(in srgb,var(--c) 50%,var(--raise))}
+.hline button[data-l="3"]{background:color-mix(in srgb,var(--c) 75%,var(--raise))}
+.hline button[data-l="4"]{background:var(--c)}
+.hline button[data-l="x"]{background:transparent;box-shadow:inset 0 0 0 1px var(--hair)}
+.hline button[data-l="f"]{visibility:hidden}
+.hline button.sel{outline:2px solid var(--ink);outline-offset:1px}
 
 /* tab bar */
 nav.tabs{position:fixed;left:0;right:0;bottom:0;background:rgba(0,0,0,.82);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);border-top:1px solid var(--hair);padding:7px 16px calc(8px + env(safe-area-inset-bottom))}
@@ -493,15 +498,17 @@ function renderStats(){
   if(heatSel){var hr=dayRatio(heatSel);h+=fmt(heatSel)+': '+(hr?hr.done+' of '+hr.total+' done':'nothing scheduled')}else h+='Brighter means more of the day was done. Tap a day to see it.';
   h+='</p></div></div>';
   if(act.length){
-    var gw=26,gs=addDays(t,-((gw-1)*7+dow));
-    h+='<div class="sec"><span class="cap">Each habit, last '+gw+' weeks</span><div class="list">';
+    var gn=182,gs=addDays(t,-(gn-1)),mo='',rows='';
+    for(var i=0;i<gn;i++){var dd=addDays(gs,i),pd=parse(dd);mo+='<span>'+(pd.getDate()===1?pd.toLocaleDateString(undefined,{month:'short'}):'')+'</span>'}
     act.forEach(function(x){
       var on=gridSel&&gridSel.id===x.id?gridSel.d:null,g='';
-      for(var i=0;i<gw*7;i++){var dd=addDays(gs,i),l=hLevel(x,dd,t);
-        g+='<button data-act="hcell" data-id="'+x.id+'" data-d="'+dd+'" data-l="'+l+'"'+(on===dd?' class="sel"':'')+' aria-label="'+fmt(dd)+'"></button>'}
-      h+='<div class="hgrid" style="--c:'+col(x)+'"><p class="hn"><span>'+emo(x)+esc(x.name)+'</span><small class="num">'+(on?fmt(on)+': '+hNote(x,on,t):'')+'</small></p><div class="heat">'+g+'</div></div>';
+      for(var i=0;i<gn;i++){var dd=addDays(gs,i);
+        g+='<button data-act="hcell" data-id="'+x.id+'" data-d="'+dd+'" data-l="'+hLevel(x,dd,t)+'"'+(on===dd?' class="sel"':'')+' aria-label="'+esc(x.name)+', '+fmt(dd)+'"></button>'}
+      rows+='<span class="hl" style="--c:'+col(x)+'" title="'+esc(x.name)+'">'+(x.emoji?esc(x.emoji):'<i></i>')+'</span><div class="hline" style="--c:'+col(x)+'">'+g+'</div>';
     });
-    h+='</div><p class="heatnote hint">Each box is one day, filled by how much of the goal you got done. Tap a box to see it.</p></div>';
+    var gx=gridSel&&find(gridSel.id);
+    h+='<div class="sec"><span class="cap">Each habit, last 26 weeks</span><div class="list"><div class="hwrap" id="hwrap"><div class="hrows"><span></span><div class="hm">'+mo+'</div>'+rows+'</div></div><p class="heatnote num" style="padding:0 16px 16px;margin-top:8px">'+
+      (gx?emo(gx)+esc(gx.name)+', '+fmt(gridSel.d)+': '+hNote(gx,gridSel.d,t):'Each line is one habit, each box one day. Brighter means more of the goal was done. Scroll back for older days, tap a box to see it.')+'</p></div></div>';
   }
   h+='<div class="sec"><span class="cap">Habits, last 30 days</span>';
   if(!act.length)h+='<p class="hint">Add a habit to see its numbers here.</p>';
@@ -512,7 +519,9 @@ function renderStats(){
     h+='</div>';
   }
   h+='</div>';
+  var hw0=$('#hwrap'),hsl=hw0?hw0.scrollLeft:null,hmax=hw0?hw0.scrollWidth-hw0.clientWidth:0;
   $('#v-stats').innerHTML=h;
+  var hw=$('#hwrap');if(hw)hw.scrollLeft=(hsl===null||hsl>=hmax-4)?hw.scrollWidth:hsl;
 }
 function renderAwards(){
   var bestS=S.habits.reduce(function(m,x){return Math.max(m,bestStreak(x))},0);
@@ -565,7 +574,7 @@ function themeSheet(){
   s+='<div class="fld"><span class="lab">App &middot; version '+VERSION+'</span><button class="second" data-act="refresh">Get the latest version</button><p class="err" id="upMsg" style="color:var(--dim)">Your habits stay saved when you update.</p></div>';
   openSheet(s);
 }
-var VERSION='12';
+var VERSION='13';
 function refreshApp(){
   var m=$('#upMsg');if(m)m.textContent=navigator.onLine===false?'You are offline. Connect and try again.':'Updating...';
   if(navigator.onLine===false)return;
